@@ -23,7 +23,10 @@ func TestProbeErrors(t *testing.T) {
 	require.ErrorIs(t, err, cause)
 	require.Nil(t, sqls)
 	db = caseDB.Session(&gorm.Session{})
-	db.Dialector = failedProbeDialect{Dialector: db.Dialector, cause: cause}
+	db.Dialector = failedProbeDialect{
+		Dialector: db.Dialector,
+		cause:     cause,
+	}
 	sqls, err = checkmigration.CheckMigrate(db, []any{&AccountV1{}})
 	require.ErrorIs(t, err, cause)
 	require.Nil(t, sqls)
@@ -96,7 +99,10 @@ type failedProbeDialect struct {
 }
 
 func (d failedProbeDialect) Migrator(db *gorm.DB) gorm.Migrator {
-	return failedProbeMigration{Migrator: d.Dialector.Migrator(db), cause: d.cause}
+	return failedProbeMigration{
+		Migrator: d.Dialector.Migrator(db),
+		cause:    d.cause,
+	}
 }
 
 type failedProbeMigration struct {

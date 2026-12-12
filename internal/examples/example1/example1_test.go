@@ -21,7 +21,7 @@ import (
 func TestNewWithScriptsAndDBSource(t *testing.T) {
 	migration := rese.P1(newmigrate.NewWithScriptsAndDBSource[*sqlite3.Sqlite](&newmigrate.ScriptsAndDBSourceParam{
 		ScriptsInRoot: runpath.PARENT.Join("scripts"),
-		ConnectSource: "sqlite3://file:/" + uuid.NewString() + "?mode=memory&cache=private",
+		ConnectSource: fmt.Sprintf("sqlite3://file:/db-%s?mode=memory&cache=shared", uuid.New().String()),
 	}))
 	migration.Log = &tests.DebugLog{}
 	defer func() {

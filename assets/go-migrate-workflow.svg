@@ -3,16 +3,12 @@
      xmlns="http://www.w3.org/2000/svg">
 
     <defs>
-        <marker id="arrow" markerWidth="8" markerHeight="8"
-                refX="3" refY="4" orient="auto" markerUnits="strokeWidth">
-            <path d="M0,0 L0,8 L8,4 z" fill="#4a90e2"/>
-        </marker>
-        <marker id="arrow-down" markerWidth="8" markerHeight="8"
-                refX="8" refY="4" orient="auto" markerUnits="strokeWidth">
+        <marker id="arrow-down" viewBox="0 0 8 8" markerWidth="6" markerHeight="6"
+                refX="6" refY="4" orient="auto" markerUnits="strokeWidth">
             <path d="M0,0 L8,4 L0,8 z" fill="#4a90e2"/>
         </marker>
-        <marker id="arrow-green" markerWidth="8" markerHeight="8"
-                refX="8" refY="4" orient="auto" markerUnits="strokeWidth">
+        <marker id="arrow-green" viewBox="0 0 8 8" markerWidth="6" markerHeight="6"
+                refX="6" refY="4" orient="auto" markerUnits="strokeWidth">
             <path d="M0,0 L8,4 L0,8 z" fill="#27ae60"/>
         </marker>
     </defs>
@@ -26,13 +22,13 @@
         }
         .box-heading {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-            font-size: 13px;
+            font-size: 15px;
             font-weight: 600;
             fill: #333;
         }
         .box-desc {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-            font-size: 10px;
+            font-size: 11.5px;
             fill: #666;
         }
         .pkg-name {
@@ -56,9 +52,7 @@
 
     <!-- Step 1: GORM Models -->
     <g transform="translate(150,50)">
-        <rect width="200" height="55" fill="#fff" stroke="#27ae60" stroke-width="2" rx="6">
-            <animate attributeName="stroke-width" values="2;2.5;2" dur="2s" repeatCount="indefinite"/>
-        </rect>
+        <rect width="200" height="55" fill="#fff" stroke="#27ae60" stroke-width="2" rx="6"/>
         <text x="100" y="25" text-anchor="middle" class="box-heading">GORM Models</text>
         <text x="100" y="43" text-anchor="middle" class="box-desc">Define structs with gorm tags</text>
     </g>
@@ -68,11 +62,9 @@
 
     <!-- Step 2: Compare Schema -->
     <g transform="translate(150,135)">
-        <rect width="200" height="55" fill="#fff" stroke="#4a90e2" stroke-width="2" rx="6">
-            <animate attributeName="stroke-width" values="2;2.5;2" dur="2.2s" repeatCount="indefinite"/>
-        </rect>
+        <rect width="200" height="55" fill="#fff" stroke="#4a90e2" stroke-width="2" rx="6"/>
         <text x="100" y="25" text-anchor="middle" class="box-heading">Compare Schema</text>
-        <text x="100" y="43" text-anchor="middle" class="box-desc">DryRun mode captures SQL differences</text>
+        <text x="100" y="43" text-anchor="middle" class="box-desc">DryRun captures SQL differences</text>
     </g>
     <!-- Package -->
     <g transform="translate(370,145)">
@@ -85,9 +77,7 @@
 
     <!-- Step 3: Generate Scripts (AI) -->
     <g transform="translate(150,220)">
-        <rect width="200" height="55" fill="#fff" stroke="#e67e22" stroke-width="2" rx="6">
-            <animate attributeName="stroke-width" values="2;2.5;2" dur="2.4s" repeatCount="indefinite"/>
-        </rect>
+        <rect width="200" height="55" fill="#fff" stroke="#e67e22" stroke-width="2" rx="6"/>
         <text x="100" y="25" text-anchor="middle" class="box-heading">Generate Scripts</text>
         <text x="100" y="43" text-anchor="middle" class="box-desc">000001_xxx.up.sql / .down.sql</text>
     </g>
@@ -102,9 +92,7 @@
 
     <!-- Step 4: Review Scripts (AI) -->
     <g transform="translate(150,305)">
-        <rect width="200" height="55" fill="#fff" stroke="#9b59b6" stroke-width="2" rx="6" stroke-dasharray="4,2">
-            <animate attributeName="stroke-width" values="2;2.5;2" dur="2.5s" repeatCount="indefinite"/>
-        </rect>
+        <rect width="200" height="55" fill="#fff" stroke="#9b59b6" stroke-width="2" rx="6" stroke-dasharray="4,2"/>
         <text x="100" y="25" text-anchor="middle" class="box-heading">Review Scripts</text>
         <text x="100" y="43" text-anchor="middle" class="box-desc">AI review before execution</text>
     </g>
@@ -119,11 +107,9 @@
 
     <!-- Step 5: Execute Migration -->
     <g transform="translate(150,390)">
-        <rect width="200" height="55" fill="#fff" stroke="#27ae60" stroke-width="2" rx="6">
-            <animate attributeName="stroke-width" values="2;2.5;2" dur="2.6s" repeatCount="indefinite"/>
-        </rect>
+        <rect width="200" height="55" fill="#fff" stroke="#27ae60" stroke-width="2" rx="6"/>
         <text x="100" y="25" text-anchor="middle" class="box-heading">Execute Migration</text>
-        <text x="100" y="43" text-anchor="middle" class="box-desc">inc / dec / batch with golang-migrate</text>
+        <text x="100" y="43" text-anchor="middle" class="box-desc">inc / dec, one step at a time</text>
     </g>
     <!-- Package -->
     <g transform="translate(370,400)">
@@ -136,12 +122,9 @@
 
     <!-- Step 6: Database -->
     <g transform="translate(185,480)">
+        <path d="M10,15 V60 A55,14 0 0 0 120,60 V15" fill="#fff" stroke="#7f8c8d" stroke-width="1.5"/>
         <ellipse cx="65" cy="15" rx="55" ry="14" fill="#fff" stroke="#7f8c8d" stroke-width="1.5"/>
-        <rect x="10" y="15" width="110" height="45" fill="#fff" stroke="#7f8c8d" stroke-width="1.5"/>
-        <ellipse cx="65" cy="60" rx="55" ry="14" fill="#fff" stroke="#7f8c8d" stroke-width="1.5"/>
-        <line x1="10" y1="15" x2="10" y2="60" stroke="#7f8c8d" stroke-width="1.5"/>
-        <line x1="120" y1="15" x2="120" y2="60" stroke="#7f8c8d" stroke-width="1.5"/>
-        <text x="65" y="42" text-anchor="middle" class="box-heading">Database</text>
+        <text x="65" y="50" text-anchor="middle" class="box-heading">Database</text>
     </g>
 
     <!-- Status box (side) -->
@@ -155,17 +138,9 @@
     <g transform="translate(150,570)">
         <rect width="200" height="60" fill="#fff" stroke="#ddd" stroke-width="1" rx="4"/>
         <text x="100" y="18" text-anchor="middle" class="box-desc">CLI Commands</text>
-        <text x="30" y="38" class="cmd-name">$ status</text>
-        <text x="120" y="38" class="cmd-name">$ migrate inc</text>
-        <text x="30" y="52" class="cmd-name">$ migrate dec</text>
-        <text x="120" y="52" class="cmd-name">$ migrate batch</text>
+        <text x="24" y="38" class="cmd-name">$ status</text>
+        <text x="98" y="38" class="cmd-name">$ migrate inc</text>
+        <text x="98" y="52" class="cmd-name">$ migrate dec</text>
     </g>
-
-    <!-- Flow animation -->
-    <circle r="5" fill="#4a90e2" opacity="0.8">
-        <animate attributeName="cy" values="50;105;135;190;220;275;305;360;390;445;480;555" dur="5s" repeatCount="indefinite"/>
-        <animate attributeName="cx" values="250;250;250;250;250;250;250;250;250;250;250;250" dur="5s" repeatCount="indefinite"/>
-        <animate attributeName="opacity" values="0;1;1;1;1;1;1;1;1;1;1;0" dur="5s" repeatCount="indefinite"/>
-    </circle>
 
 </svg>

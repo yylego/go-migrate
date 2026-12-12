@@ -31,9 +31,9 @@ import (
 // debugFlag 通过 -debug-mode 命令行标志切换测试运行时的迁移调试模式
 var debugFlag = flag.Bool("debug-mode", false, "enable migration debug mode in tests")
 
-// TestMain wires the -debug-mode flag into migrationparam before each test runs
+// TestMain applies -debug-mode to migrationparam once ahead of the package tests
 //
-// TestMain 在测试运行前把 -debug-mode 标志接入 migrationparam
+// TestMain 在测试运行前将 -debug-mode 标志提供给 migrationparam
 func TestMain(m *testing.M) {
 	flag.Parse()
 	migrationparam.SetDebugMode(*debugFlag)
@@ -56,10 +56,12 @@ func (*Student) TableName() string { return "users" }
 
 func TestGetStatus(t *testing.T) {
 	scriptsPath := t.TempDir()
-	writeScript(t, filepath.Join(scriptsPath, "00001_create_students.up.sql"),
-		"CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT);")
-	writeScript(t, filepath.Join(scriptsPath, "00001_create_students.down.sql"),
-		"DROP TABLE users;")
+	writeScript(
+		t,
+		filepath.Join(scriptsPath, "00001_create_students.up.sql"),
+		"CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT);",
+	)
+	writeScript(t, filepath.Join(scriptsPath, "00001_create_students.down.sql"), "DROP TABLE users;")
 
 	param := newSqliteParam(scriptsPath)
 	mig, cleanup := param.Migration()
@@ -93,18 +95,42 @@ func TestGetStatus(t *testing.T) {
 	require.Zero(t, status.SchemaDiffCount)
 }
 
+// TestVersionZero distinguishes an unapplied migration from applied version zero.
+// TestVersionZero 验证尚未迁移与已执行零号版本的状态不同。
+func TestVersionZero(t *testing.T) {
+	path := t.TempDir()
+	writeScript(t, filepath.Join(path, "00000_init.up.sql"), "CREATE TABLE notes (id INTEGER PRIMARY KEY);")
+	param := newSqliteParam(path)
+	migration, cleanup := param.Migration()
+	defer cleanup()
+	db, _ := param.DB()
+	status, err := migrationstate.GetStatus(db, migration, path, nil)
+	require.NoError(t, err)
+	require.False(t, status.HasMigrated)
+	require.Equal(t, []uint{0}, status.PendingVersions)
+	require.Equal(t, 1, status.PendingCount)
+	require.False(t, status.IsUpToDate)
+	require.NoError(t, migration.Up())
+	status, err = migrationstate.GetStatus(db, migration, path, nil)
+	require.NoError(t, err)
+	require.True(t, status.HasMigrated)
+	require.Equal(t, uint(0), status.DatabaseVersion)
+	require.Equal(t, 0, status.PendingCount)
+	require.True(t, status.IsUpToDate)
+}
+
 func TestGetStatus_Unfinished(t *testing.T) {
 	// A script with broken SQL fails in the middle and leaves the migration unfinished: no pending script, yet not up to date
 	// SQL 写错的脚本跑到一半失败，数据库留在未完成状态：没有待执行脚本，但也不算已是最新
 	scriptsPath := t.TempDir()
-	writeScript(t, filepath.Join(scriptsPath, "00001_create_students.up.sql"),
-		"CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT);")
-	writeScript(t, filepath.Join(scriptsPath, "00001_create_students.down.sql"),
-		"DROP TABLE users;")
-	writeScript(t, filepath.Join(scriptsPath, "00002_add_age.up.sql"),
-		"ALTER TABLE users ADD COLUMN;")
-	writeScript(t, filepath.Join(scriptsPath, "00002_add_age.down.sql"),
-		"ALTER TABLE users DROP COLUMN age;")
+	writeScript(
+		t,
+		filepath.Join(scriptsPath, "00001_create_students.up.sql"),
+		"CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT);",
+	)
+	writeScript(t, filepath.Join(scriptsPath, "00001_create_students.down.sql"), "DROP TABLE users;")
+	writeScript(t, filepath.Join(scriptsPath, "00002_add_age.up.sql"), "ALTER TABLE users ADD COLUMN;")
+	writeScript(t, filepath.Join(scriptsPath, "00002_add_age.down.sql"), "ALTER TABLE users DROP COLUMN age;")
 
 	param := newSqliteParam(scriptsPath)
 	mig, cleanup := param.Migration()
@@ -130,10 +156,12 @@ func TestGetStatus_Unfinished(t *testing.T) {
 // 测试打印原始输出，使调用链中的任何噪音都能被看到
 func TestShowStatus_NoiseDemo(t *testing.T) {
 	scriptsPath := t.TempDir()
-	writeScript(t, filepath.Join(scriptsPath, "00001_create_students.up.sql"),
-		"CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT);")
-	writeScript(t, filepath.Join(scriptsPath, "00001_create_students.down.sql"),
-		"DROP TABLE users;")
+	writeScript(
+		t,
+		filepath.Join(scriptsPath, "00001_create_students.up.sql"),
+		"CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT);",
+	)
+	writeScript(t, filepath.Join(scriptsPath, "00001_create_students.down.sql"), "DROP TABLE users;")
 
 	dsn := fmt.Sprintf("file:db-%s?mode=memory&cache=shared", uuid.New().String())
 

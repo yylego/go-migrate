@@ -14,6 +14,8 @@ func (d probeDialect) Migrator(db *gorm.DB) gorm.Migrator {
 	// Restore the capture at each migration dispatch; retain DryRun and the dialect.
 	// AutoMigrate 为执行会话包上直接打印到 stdout 的日志器。
 	// 每次分派迁移操作时恢复捕获器，保留 DryRun 和原有方言行为。
-	session := db.Session(&gorm.Session{Logger: d.capture})
+	session := db.Session(&gorm.Session{
+		Logger: d.capture,
+	})
 	return d.Dialector.Migrator(session)
 }

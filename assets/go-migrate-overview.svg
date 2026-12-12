@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="800" height="200" viewBox="0 0 800 200"
+<svg width="800" height="130" viewBox="0 35 800 130"
      xmlns="http://www.w3.org/2000/svg">
 
     <defs>
@@ -7,23 +7,27 @@
                 refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
             <path d="M0,0 L7,3 L0,6 z" fill="#4a90e2"/>
         </marker>
+        <marker id="arrow-green" markerWidth="8" markerHeight="8"
+                refX="7" refY="3" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L7,3 L0,6 z" fill="#27ae60"/>
+        </marker>
     </defs>
 
     <style>
         .box-heading {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-            font-size: 13px;
+            font-size: 14px;
             font-weight: 600;
             fill: #333;
         }
         .box-desc {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-            font-size: 10px;
+            font-size: 11.5px;
             fill: #666;
         }
         .arrow-heading {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-            font-size: 9px;
+            font-size: 10.5px;
             fill: #4a90e2;
         }
     </style>
@@ -70,20 +74,17 @@
         <rect width="130" height="80" fill="#fff" stroke="#27ae60" stroke-width="2" rx="6"/>
         <text x="65" y="35" text-anchor="middle" class="box-heading">golang-migrate</text>
         <text x="65" y="52" text-anchor="middle" class="box-desc">version tracking</text>
-        <text x="65" y="65" text-anchor="middle" class="box-desc">safe rollback</text>
+        <text x="65" y="65" text-anchor="middle" class="box-desc">one step at a time</text>
     </g>
 
     <!-- Arrow 4 -->
-    <line x1="645" y1="100" x2="675" y2="100" stroke="#27ae60" stroke-width="2" marker-end="url(#arrow)"/>
+    <line x1="645" y1="100" x2="675" y2="100" stroke="#27ae60" stroke-width="2" marker-end="url(#arrow-green)"/>
 
     <!-- Step 5: Database -->
     <g transform="translate(680,60)">
+        <path d="M5,15 V65 A45,12 0 0 0 95,65 V15" fill="#fff" stroke="#7f8c8d" stroke-width="1.5"/>
         <ellipse cx="50" cy="15" rx="45" ry="12" fill="#fff" stroke="#7f8c8d" stroke-width="1.5"/>
-        <rect x="5" y="15" width="90" height="50" fill="#fff" stroke="#7f8c8d" stroke-width="1.5"/>
-        <ellipse cx="50" cy="65" rx="45" ry="12" fill="#fff" stroke="#7f8c8d" stroke-width="1.5"/>
-        <line x1="5" y1="15" x2="5" y2="65" stroke="#7f8c8d" stroke-width="1.5"/>
-        <line x1="95" y1="15" x2="95" y2="65" stroke="#7f8c8d" stroke-width="1.5"/>
-        <text x="50" y="45" text-anchor="middle" class="box-heading">Database</text>
+        <text x="50" y="50" text-anchor="middle" class="box-heading">Database</text>
     </g>
 
 </svg>

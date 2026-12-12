@@ -1,6 +1,6 @@
 ## 🧾 模块简介
 
-演示通过 `embed.FS` 将 SQL 迁移脚本嵌入 Go 程序，并结合 `golang-migrate` 的 `iofs` 源读取和执行。
+演示通过 `embed.FS` 将 SQL 迁移脚本内嵌到 Go 程序中，并结合 `golang-migrate` 的 `iofs` 源读取和执行。
 
 这种方式的优点：
 

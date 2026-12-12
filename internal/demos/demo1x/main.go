@@ -68,7 +68,7 @@ func main() {
 		randomSample(&models.InfoV1{}, &models.InfoV2{}, &models.InfoV3{}),
 	}
 
-	rootCmd.AddCommand(cobramigration.NewMigrateCmd(param))
+	rootCmd.AddCommand(cobramigration.NewMigrateCmd(param, os.DirFS(scriptsInRoot)))
 	rootCmd.AddCommand(migrationstate.NewStatusCmd(&migrationstate.Config{
 		Param:       param,
 		ScriptsPath: scriptsInRoot,

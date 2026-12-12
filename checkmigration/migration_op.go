@@ -28,7 +28,9 @@ func NewMigrationOp(forwardSQL string) (*MigrationOp, bool) {
 	if !isMigrateDDL(forwardSQL) {
 		return nil, false
 	}
-	return &MigrationOp{ForwardSQL: forwardSQL}, true
+	return &MigrationOp{
+		ForwardSQL: forwardSQL,
+	}, true
 }
 
 // isMigrateDDL reports if the SQL is one of the DDL statements AutoMigrate emits

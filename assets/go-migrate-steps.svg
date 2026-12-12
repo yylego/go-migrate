@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="800" height="455" viewBox="0 0 800 455"
+     xmlns="http://www.w3.org/2000/svg">
+
+    <!-- The point of this picture: each command moves one step, then look at the result and decide -->
+    <!-- The newest version is on top, so inc goes up with up.sql, and dec goes down with down.sql -->
+
+    <defs>
+        <marker id="head-green" markerWidth="8" markerHeight="8"
+                refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,4 L0,8 z" fill="#27ae60"/>
+        </marker>
+        <marker id="head-orange" markerWidth="8" markerHeight="8"
+                refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,4 L0,8 z" fill="#e67e22"/>
+        </marker>
+        <marker id="head-blue" markerWidth="8" markerHeight="8"
+                refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,4 L0,8 z" fill="#4a90e2"/>
+        </marker>
+    </defs>
+
+    <style>
+        text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+        .version { font-size: 18px; font-weight: 600; fill: #333; text-anchor: middle; }
+        .version-on { font-size: 18px; font-weight: 600; fill: #fff; text-anchor: middle; }
+        .state { font-size: 13px; fill: #666; text-anchor: end; }
+        .state-on { font-size: 13px; font-weight: 600; fill: #27ae60; text-anchor: end; }
+        .step { font-family: "SF Mono", Consolas, monospace; font-size: 17px; font-weight: 600; }
+        .script { font-family: "SF Mono", Consolas, monospace; font-size: 12px; fill: #666; }
+        .heading { font-size: 16px; font-weight: 600; fill: #333; text-anchor: middle; }
+        .note { font-size: 13px; fill: #666; text-anchor: middle; }
+        .middle { text-anchor: middle; }
+    </style>
+
+    <rect width="800" height="455" fill="#fafafa"/>
+
+    <!-- Versions: applied ones joined with a solid line, pending ones with a dashed line -->
+    <line x1="170" y1="70" x2="170" y2="280" stroke="#b0b7bd" stroke-width="3" stroke-dasharray="7,6"/>
+    <line x1="170" y1="280" x2="170" y2="385" stroke="#27ae60" stroke-width="3"/>
+
+    <circle cx="170" cy="70" r="28" fill="#fff" stroke="#b0b7bd" stroke-width="3"/>
+    <text x="170" y="76" class="version">0004</text>
+    <text x="130" y="75" class="state">pending</text>
+
+    <circle cx="170" cy="175" r="28" fill="#fff" stroke="#b0b7bd" stroke-width="3"/>
+    <text x="170" y="181" class="version">0003</text>
+    <text x="130" y="180" class="state">pending</text>
+
+    <circle cx="170" cy="280" r="28" fill="#27ae60" stroke="#27ae60" stroke-width="3"/>
+    <text x="170" y="286" class="version-on">0002</text>
+    <text x="130" y="285" class="state-on">database is here</text>
+
+    <circle cx="170" cy="385" r="28" fill="#fff" stroke="#27ae60" stroke-width="3"/>
+    <text x="170" y="391" class="version">0001</text>
+    <text x="130" y="390" class="state">applied</text>
+
+    <!-- One step up, one step down -->
+    <path d="M203,266 Q250,228 206,191" fill="none" stroke="#27ae60" stroke-width="2.5" marker-end="url(#head-green)"/>
+    <text x="246" y="224" class="step" fill="#27ae60">inc</text>
+    <text x="246" y="244" class="script">0003_add_title.up.sql</text>
+
+    <path d="M203,294 Q250,332 206,369" fill="none" stroke="#e67e22" stroke-width="2.5" marker-end="url(#head-orange)"/>
+    <text x="246" y="329" class="step" fill="#e67e22">dec</text>
+    <text x="246" y="349" class="script">0002_add_notes.down.sql</text>
+
+    <!-- The loop around each step -->
+    <rect x="510" y="45" width="250" height="82" fill="#fff" stroke="#4a90e2" stroke-width="2" rx="8"/>
+    <text x="635" y="80" class="step middle" fill="#4a90e2">status</text>
+    <text x="635" y="105" class="note">See where the database is</text>
+
+    <line x1="635" y1="131" x2="635" y2="182" stroke="#4a90e2" stroke-width="2" marker-end="url(#head-blue)"/>
+
+    <rect x="510" y="187" width="250" height="82" fill="#fff" stroke="#27ae60" stroke-width="2" rx="8"/>
+    <text x="635" y="222" class="step middle"><tspan fill="#27ae60">inc</tspan><tspan fill="#666"> / </tspan><tspan fill="#e67e22">dec</tspan></text>
+    <text x="635" y="247" class="note">Take one step</text>
+
+    <line x1="575" y1="273" x2="575" y2="324" stroke="#4a90e2" stroke-width="2" marker-end="url(#head-blue)"/>
+    <line x1="675" y1="325" x2="675" y2="274" stroke="#4a90e2" stroke-width="2" marker-end="url(#head-blue)"/>
+    <text x="720" y="304" class="note">next step</text>
+
+    <rect x="510" y="329" width="250" height="82" fill="#fff" stroke="#4a90e2" stroke-width="2" rx="8"/>
+    <text x="635" y="364" class="heading">Read the result, then decide</text>
+    <text x="635" y="389" class="note">Version and scripts left</text>
+
+</svg>

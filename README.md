@@ -11,11 +11,11 @@
 
 # go-migrate
 
-Database migration toolkit with GORM schema analysis, migration execution and status management.
+Run versioned SQL migrations and check database schemas against GORM models.
 
 ---
 
-## Ecosystem
+## Migration Flow
 
 ![go-migrate overview](assets/go-migrate-overview.svg)
 
@@ -31,9 +31,9 @@ Database migration toolkit with GORM schema analysis, migration execution and st
 
 ## Features
 
-- **Smart Schema Analysis**: Auto-compare GORM models with existing database schemas
+- **Schema Checks**: Compare GORM models with the database
 - **Multi-Database Support**: Works with MySQL, PostgreSQL, SQLite through golang-migrate
-- **Comprehensive CLI**: Intuitive Cobra commands with complete migration support
+- **Migration Commands**: Run SQL scripts through a standalone CLI, and from within a Go program
 - **Status Inspection**: Check database version, pending migrations and schema differences
 
 ## Core Packages
@@ -43,10 +43,10 @@ Database migration toolkit with GORM schema analysis, migration execution and st
 | `checkmigration` | Compare GORM models with database, capture SQL differences                              |
 | `newmigrate`     | Thin pass-through to the golang-migrate constructors; calling them as-is works the same |
 | `migrationparam` | Migration connection management and debug mode settings                                 |
-| `cobramigration` | Cobra CLI commands (inc/dec/batch)                                                      |
+| `cobramigration` | Cobra CLI commands (inc/dec)                                                            |
 | `migrationstate` | Check migration status                                                                  |
 
-## Schema probe errors
+## Schema Check Limits
 
 `checkmigration.CheckMigrate(db, objects)` returns `([]string, error)`; `GetMigrateOps` returns `(MigrationOps, error)`. Failed probes return no incomplete results, and the code that calls them handles the `error`. To panic on failure, use `must.Done(err)`:
 
@@ -65,15 +65,51 @@ On PostgreSQL:
 
 On SQLite, a changed column type cannot be probed: the SQLite dialect panics in DryRun, and the probe returns that as an error.
 
-## Installation
+## Run SQL from the Command Line
 
-```bash
-go get github.com/yylego/go-migrate
+`go install` puts the `go-migrate` command in place. Pass the target database URL with `--database`. Scripts default to `./scripts`; set `--path` to use a different location.
+
+```sh
+go install github.com/yylego/go-migrate/cmd/go-migrate@latest
+go-migrate --database 'sqlite3://./demo.db' status
+go-migrate --database 'sqlite3://./demo.db' inc
 ```
 
-## Quick Start
+| Command  | Action                                                                                   |
+| -------- | ---------------------------------------------------------------------------------------- |
+| `status` | Show the recorded version, marked `DIRTY` when unfinished, and the pending SQL versions. |
+| `inc`    | Run the next migration.                                                                  |
+| `dec`    | Revert one migration.                                                                    |
 
-### 1. Define GORM Models
+The CLI supports PostgreSQL, MySQL and SQLite. Building with SQLite support requires CGO.
+
+Opening the database can initialize the migration records table. Use the Go API to compare GORM models with the database. `inc` and `dec` each run one step, which needs the SQL script in that direction. When the step succeeds, the command prints the resulting version and the remaining script counts in both directions on one line.
+
+### PostgreSQL Password File
+
+Use `passfile` so that the password does not show up on the command line. The account that runs the command must own the file with mode `0600`. Add a line with the host, port, database, login and password.
+
+```text
+db.example.com:5432:app:migrator:REPLACE_WITH_PASSWORD
+```
+
+```sh
+go-migrate --database 'postgres://migrator@db.example.com:5432/app?passfile=/etc/go-migrate/pgpass&sslmode=verify-full' status
+```
+
+[PostgreSQL password file format](https://www.postgresql.org/docs/current/libpq-pgpass.html)
+
+## Go Package Installation
+
+The `newmigrate` file constructors accept filesystem paths in `ScriptsInRoot`, including names with spaces, `#`, `?`, and `%`; path encoding happens inside the package.
+
+```bash
+go get github.com/yylego/go-migrate/cobramigration
+```
+
+## Add Migration Commands to a Go Project
+
+### GORM Models to Check
 
 ```go
 type Account struct {
@@ -83,12 +119,16 @@ type Account struct {
 }
 ```
 
-### 2. Setup CLI Program
+### Command Setup
+
+This example uses the project's existing GORM connection setup through `setupDatabase()`. The complete runnable programs are in the demos: [MySQL](internal/demos/demo1x/main.go), [PostgreSQL](internal/demos/demo2x/main.go).
 
 ```go
 package main
 
 import (
+    "os"
+
     "github.com/yylego/go-migrate/cobramigration"
     "github.com/yylego/go-migrate/migrationparam"
     "github.com/yylego/go-migrate/migrationstate"
@@ -125,7 +165,7 @@ func main() {
     }
 
     rootCmd := &cobra.Command{Use: "app"}
-    rootCmd.AddCommand(cobramigration.NewMigrateCmd(param))
+    rootCmd.AddCommand(cobramigration.NewMigrateCmd(param, os.DirFS(scriptsPath)))
     rootCmd.AddCommand(migrationstate.NewStatusCmd(&migrationstate.Config{
         Param:       param,
         ScriptsPath: scriptsPath,
@@ -136,39 +176,53 @@ func main() {
 }
 ```
 
-### 3. Common Workflow
+### Check Status and Run One Step
+
+![go-migrate steps](assets/go-migrate-steps.svg)
 
 ```bash
 # Step 1: Check current status
-go run main.go status
+go run . status
 
 # Step 2: Write migration scripts (hand-written / AI-generated)
 # e.g., scripts/000001_xxx.up.sql and scripts/000001_xxx.down.sql
 
 # Step 3: Execute migration
-go run main.go migrate inc    # One step
-go run main.go migrate batch  # batch run
+go run . migrate inc
 ```
 
-## Design Intent
+## SQL Scripts and Schema Checks
 
-Migration scripts are hand-written, and an AI assistant can write them too: it reads the GORM struct changes and writes the SQL, with no database needed, and the scripts keep one consistent style.
+Write and review versioned SQL scripts. An AI assistant can draft the SQL from the changes in the GORM models.
 
-go-migrate does the parts that the scripts do not handle: **checking that the models match the database, running the migrations, and reporting the status**.
+The Go integration can check the database against GORM models alongside the recorded migration status.
 
-## CLI Command List
+## Commands in the Go Integration
 
-| Command         | Description                                            |
-| --------------- | ------------------------------------------------------ |
-| `status`        | Show database version, pending migrations, schema diff |
-| `migrate`       | Show current migration version                         |
-| `migrate inc`   | Execute next migration                                 |
-| `migrate dec`   | Rollback one migration                                 |
-| `migrate batch` | Execute pending migrations at once                     |
+| Command       | Description                                            |
+| ------------- | ------------------------------------------------------ |
+| `status`      | Show database version, pending migrations, schema diff |
+| `migrate`     | Show current migration version                         |
+| `migrate inc` | Execute next migration                                 |
+| `migrate dec` | Rollback one migration                                 |
 
-`status` says "up to date" when no script is pending and the last migration finished. When the last migration did not finish (golang-migrate calls this dirty), the version shows `(DIRTY)` and `Status.IsUpToDate` is false. With no models given, the schema is not compared, and the output says "not checked".
+`status` says "up to date" when no script is pending and the last migration finished. When the last migration did not finish (`dirty` in golang-migrate terms), the version shows `(DIRTY)` and `Status.IsUpToDate` is false. With no models given, the schema is not compared, and the output says "not checked".
 
-`migrate batch`, `migrate inc` and `migrate dec` print a warning when golang-migrate reports a missing script (`os.ErrNotExist`). It comes from one of two cases: `inc` / `dec` have no step left in that direction; the scripts path is wrong.
+Version `0` is pending when no migration has run; an applied version `0` is tracked as an existing migration.
+
+`migrate inc` and `migrate dec` each run one step, then print the resulting version with the remaining forward and rollback script counts. One step at a time is a deliberate design: the person, and these days the AI, takes one step, reads the result, and then decides on the next one.
+
+`inc` returns an error when the scripts path holds no scripts, and also when none of them matches the current database version. In both cases, check the scripts path.
+
+### Recovering from a Failed Step
+
+![go-migrate unfinished step](assets/go-migrate-unfinished.svg)
+
+When a step fails in the middle, golang-migrate marks the database as `dirty`, and both `inc` and `dec` refuse to run while the mark is there. To resolve it:
+
+1. Find out which statements of the script took effect.
+2. Choose a direction. To go on, run the remaining statements in the database; to go back, undo the ones that took effect.
+3. Update the migration records table `schema_migrations`: set `dirty` to false, and set `version` to where the database stands now. Once completed, that is the version the step was heading to; once undone, the version before the step. When the database is back to the state with no script applied, delete the row.
 
 ## Database Support
 
@@ -233,7 +287,6 @@ See [internal/demos/](internal/demos) with complete working examples:
 cd internal/demos/demo1x
 make STATUS       # Check status
 make MIGRATE-INC  # Execute next
-make MIGRATE-ALL  # batch run
 ```
 
 <!-- TEMPLATE (EN) BEGIN: STANDARD PROJECT FOOTER -->

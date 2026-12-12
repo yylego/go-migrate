@@ -16,7 +16,6 @@ import (
 	"github.com/yylego/erero"
 	"github.com/yylego/go-migrate/checkmigration"
 	"github.com/yylego/go-migrate/migrationparam"
-	"github.com/yylego/must"
 	"github.com/yylego/tint"
 	"gorm.io/gorm"
 )
@@ -86,7 +85,7 @@ func GetStatus(db *gorm.DB, migration *migrate.Migrate, scriptsPath string, obje
 	// Calculate pending migrations
 	// 计算待执行迁移
 	for _, v := range scriptVersions {
-		if v > status.DatabaseVersion {
+		if !status.HasMigrated || v > status.DatabaseVersion {
 			status.PendingVersions = append(status.PendingVersions, v)
 		}
 	}
@@ -199,19 +198,23 @@ func ShowStatus(status *Status) {
 // NewStatusCmd 创建打印迁移状态的 cobra 命令
 func NewStatusCmd(cfg *Config) *cobra.Command {
 	return &cobra.Command{
-		Use:   "status",
-		Short: "Show migration status",
-		Long:  "Show current database version, script versions, pending migrations and schema differences",
-		Args:  cobra.NoArgs,
-		Run: func(cmd *cobra.Command, args []string) {
+		Use:          "status",
+		Short:        "Show migration status",
+		Long:         "Show current database version, script versions, pending migrations and schema differences",
+		Args:         cobra.NoArgs,
+		SilenceUsage: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
 			migration, cleanup := cfg.Param.Migration()
 			defer cleanup()
 
 			db, cleanup2 := cfg.Param.DB()
 			defer cleanup2()
 			status, err := GetStatus(db, migration, cfg.ScriptsPath, cfg.Objects)
-			must.Done(err)
+			if err != nil {
+				return err
+			}
 			ShowStatus(status)
+			return nil
 		},
 	}
 }

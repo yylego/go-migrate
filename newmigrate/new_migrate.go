@@ -5,11 +5,13 @@
 //
 // newmigrate: 从脚本 / embed.FS 针对目标数据库构建 golang-migrate 实例
 // 这是一层薄封装：每个函数只是拼好脚本来源，再调 golang-migrate 的构造函数（migrate.New、migrate.NewWithDatabaseInstance、
-// migrate.NewWithInstance）。新代码我们推荐直接调这些官方函数：官方文档最全，学会了在每个项目里都用得上；本包照常可用
+// migrate.NewWithInstance）。新代码我们推荐直接调这些官方函数：官方文档最全，学会了在每个项目里都用得上；newmigrate 照常可用
 package newmigrate
 
 import (
 	"io/fs"
+	"net/url"
+	"path/filepath"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database"
@@ -55,7 +57,16 @@ type ScriptsAndDBSourceParam struct {
 // 通过 golang-migrate 驱动系统支持多种数据库类型
 // 返回已配置的迁移实例，可用于执行
 func NewWithScriptsAndDBSource[T database.Driver](param *ScriptsAndDBSourceParam) (*migrate.Migrate, error) {
-	sourceURL := "file://" + param.ScriptsInRoot
+	// Encode filesystem punctuation as part of the path.
+	// 文件系统路径中的标点按路径内容编码。
+	path, err := filepath.Abs(param.ScriptsInRoot)
+	if err != nil {
+		return nil, erero.Wro(err)
+	}
+	sourceURL := (&url.URL{
+		Scheme: "file",
+		Path:   filepath.ToSlash(path),
+	}).String()
 	migration, err := migrate.New(
 		sourceURL,
 		param.ConnectSource,
@@ -87,7 +98,16 @@ type ScriptsAndDatabaseParam struct {
 // 通过基于文件的迁移脚本提供直接的数据库驱动控制
 // 返回已配置的迁移实例，可运行
 func NewWithScriptsAndDatabase(param *ScriptsAndDatabaseParam) (*migrate.Migrate, error) {
-	sourceURL := "file://" + param.ScriptsInRoot
+	// Encode filesystem punctuation as part of the path.
+	// 文件系统路径中的标点按路径内容编码。
+	path, err := filepath.Abs(param.ScriptsInRoot)
+	if err != nil {
+		return nil, erero.Wro(err)
+	}
+	sourceURL := (&url.URL{
+		Scheme: "file",
+		Path:   filepath.ToSlash(path),
+	}).String()
 	migration, err := migrate.NewWithDatabaseInstance(
 		sourceURL,
 		param.DatabaseName,
@@ -106,7 +126,7 @@ func NewWithScriptsAndDatabase(param *ScriptsAndDatabaseParam) (*migrate.Migrate
 // 用 embed.FS 时脚本随二进制一起打包，运行时无需额外的脚本文件
 type EmbedFsAndDatabaseParam struct {
 	MigrationsFS     fs.FS           // File system with the migrations, such as &migrationsFS of an embed.FS // 包含迁移的文件系统，如 embed.FS 的 &migrationsFS
-	EmbedPath        string          // Path within embedded FS // 嵌入 FS 中的路径
+	EmbedPath        string          // Path within embedded FS // 内嵌文件系统中的路径
 	DatabaseName     string          // Database name ID // 数据库名称标识
 	DatabaseInstance database.Driver // Database migration instance // 数据库迁移驱动实例
 }

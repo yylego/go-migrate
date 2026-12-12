@@ -93,7 +93,10 @@ func GetMigrateOps(db *gorm.DB, objects []any) (MigrationOps, error) {
 
 	probe := db.Session(session)
 	adaptPostgresProbe(probe)
-	probe.Dialector = probeDialect{Dialector: probe.Dialector, capture: capture}
+	probe.Dialector = probeDialect{
+		Dialector: probe.Dialector,
+		capture:   capture,
+	}
 	err := runProbeMigrate(probe, objects)
 	// APIs such as HasTable can hide metadata read errors from AutoMigrate.
 	// HasTable 等布尔接口可能吞掉查询错误，不能把探测失败误报为缺表。
@@ -107,7 +110,7 @@ func GetMigrateOps(db *gorm.DB, objects []any) (MigrationOps, error) {
 	results := make([]*MigrationOp, 0, len(capture.sqls))
 	for _, forwardSQL := range capture.sqls {
 		// Keep the DDL that AutoMigrate emits; skip the HasTable-style probing SELECT
-		// 只留 AutoMigrate 产出的 DDL；跳过 HasTable 之类的探测 SELECT
+		// 只留 AutoMigrate 产出的 DDL；跳过 HasTable 等操作使用的探测 SELECT
 		if migrationOp, match := NewMigrationOp(forwardSQL); match {
 			results = append(results, migrationOp)
 		}

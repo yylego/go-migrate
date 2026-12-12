@@ -10,9 +10,13 @@ import (
 func adaptPostgresProbe(db *gorm.DB) {
 	switch dialect := db.Dialector.(type) {
 	case *postgres.Dialector:
-		db.Dialector = postgresProbeDialect{Dialector: *dialect}
+		db.Dialector = postgresProbeDialect{
+			Dialector: *dialect,
+		}
 	case postgres.Dialector:
-		db.Dialector = postgresProbeDialect{Dialector: dialect}
+		db.Dialector = postgresProbeDialect{
+			Dialector: dialect,
+		}
 	}
 }
 

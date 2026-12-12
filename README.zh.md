@@ -11,11 +11,11 @@
 
 # go-migrate
 
-数据库迁移工具包，集成 GORM 模型分析、迁移执行和状态管理功能。
+执行带版本号的 SQL 迁移，并用 GORM 模型核对数据库结构。
 
 ---
 
-## 生态系统
+## 迁移流程
 
 ![go-migrate overview](assets/go-migrate-overview.svg)
 
@@ -31,9 +31,9 @@
 
 ## 核心特性
 
-- **智能结构分析**：自动对比 GORM 模型与现有数据库结构
+- **结构检查**：用 GORM 模型核对数据库结构
 - **多数据库支持**：通过 golang-migrate 支持 MySQL、PostgreSQL、SQLite
-- **全面 CLI 支持**：直观的 Cobra 命令覆盖所有迁移操作
+- **迁移命令**：可以直接用独立 CLI，也可以接进 Go 项目
 - **状态检查功能**：检查数据库版本、待处理迁移和结构差异
 
 ## 核心包
@@ -43,10 +43,10 @@
 | `checkmigration` | 对比 GORM 模型与数据库，捕获 SQL 差异                 |
 | `newmigrate`     | golang-migrate 构造函数的薄封装，直接调官方函数也一样 |
 | `migrationparam` | 迁移连接管理和调试模式控制                            |
-| `cobramigration` | Cobra CLI 命令 (inc/dec/batch)                        |
+| `cobramigration` | Cobra CLI 命令（inc/dec）                             |
 | `migrationstate` | 检查迁移状态                                          |
 
-## 结构探测的错误处理
+## 结构检查的适用范围
 
 `checkmigration.CheckMigrate(db, objects)` 返回 `([]string, error)`，`GetMigrateOps` 返回 `(MigrationOps, error)`。探测失败不返回不完整结果，由调用方处理错误；需要失败即 panic 的调用方可显式使用 `must.Done(err)`：
 
@@ -65,15 +65,51 @@ must.Done(err)
 
 在 SQLite 上，改列类型探测不出来：SQLite 方言在 DryRun 下会 panic，探测把它接成错误返回。
 
-## 安装
+## 用命令行执行 SQL 迁移
 
-```bash
-go get github.com/yylego/go-migrate
+先用 `go install` 安装 `go-migrate` 命令。运行时用 `--database` 指定目标库的连接地址。SQL 脚本默认从 `./scripts` 读取，可用 `--path` 指定其他目录。
+
+```sh
+go install github.com/yylego/go-migrate/cmd/go-migrate@latest
+go-migrate --database 'sqlite3://./demo.db' status
+go-migrate --database 'sqlite3://./demo.db' inc
 ```
 
-## 快速开始
+| 命令     | 用途                                                              |
+| -------- | ----------------------------------------------------------------- |
+| `status` | 显示已记录的迁移版本、是否有未完成的迁移，以及待执行的 SQL 版本。 |
+| `inc`    | 执行下一次迁移。                                                  |
+| `dec`    | 回滚一次迁移。                                                    |
 
-### 1. 定义 GORM 模型
+命令支持 PostgreSQL、MySQL 和 SQLite，使用 SQLite 需要启用 CGO 编译。
+
+连接数据库时可能初始化迁移记录表。需要用 GORM 模型核对数据库结构时，可以调用 Go API。`inc` 和 `dec` 每次只走一步，需要对应方向的 SQL 脚本。迁移成功后，命令在同一行显示当前版本和两个方向剩余的脚本数量。
+
+### PostgreSQL 密码文件
+
+推荐通过 `passfile` 指定密码文件，避免密码出现在终端历史里。文件归运行命令的账号所有，权限设为 `0600`。每行依次填写主机、端口、数据库、用户名和密码。
+
+```text
+db.example.com:5432:app:migrator:REPLACE_WITH_PASSWORD
+```
+
+```sh
+go-migrate --database 'postgres://migrator@db.example.com:5432/app?passfile=/etc/go-migrate/pgpass&sslmode=verify-full' status
+```
+
+[PostgreSQL 密码文件格式](https://www.postgresql.org/docs/current/libpq-pgpass.html)
+
+## 安装 Go 库
+
+`newmigrate` 的文件构造函数通过 `ScriptsInRoot` 接收文件系统路径，名称可以包含空格、`#`、`?` 和 `%`；路径编码由包内部完成。
+
+```bash
+go get github.com/yylego/go-migrate/cobramigration
+```
+
+## 在 Go 项目中接入迁移
+
+### 用于结构检查的 GORM 模型
 
 ```go
 type Account struct {
@@ -83,12 +119,16 @@ type Account struct {
 }
 ```
 
-### 2. 配置 CLI 工具
+### 注册迁移命令
+
+示例通过 `setupDatabase()` 使用项目已有的 GORM 连接配置。可以直接运行的完整程序见演示：[MySQL](internal/demos/demo1x/main.go)、[PostgreSQL](internal/demos/demo2x/main.go)。
 
 ```go
 package main
 
 import (
+    "os"
+
     "github.com/yylego/go-migrate/cobramigration"
     "github.com/yylego/go-migrate/migrationparam"
     "github.com/yylego/go-migrate/migrationstate"
@@ -125,7 +165,7 @@ func main() {
     }
 
     rootCmd := &cobra.Command{Use: "app"}
-    rootCmd.AddCommand(cobramigration.NewMigrateCmd(param))
+    rootCmd.AddCommand(cobramigration.NewMigrateCmd(param, os.DirFS(scriptsPath)))
     rootCmd.AddCommand(migrationstate.NewStatusCmd(&migrationstate.Config{
         Param:       param,
         ScriptsPath: scriptsPath,
@@ -136,39 +176,53 @@ func main() {
 }
 ```
 
-### 3. 常用工作流
+### 查看状态并执行一步
+
+![go-migrate steps](assets/go-migrate-steps.svg)
 
 ```bash
 # 步骤 1: 检查当前状态
-go run main.go status
+go run . status
 
 # 步骤 2: 编写迁移脚本（手动编写或借助 AI）
 # 创建: scripts/000001_xxx.up.sql 和 scripts/000001_xxx.down.sql
 
 # 步骤 3: 执行迁移
-go run main.go migrate inc    # 单步执行
-go run main.go migrate batch  # 执行所有待处理
+go run . migrate inc
 ```
 
-## 设计意图
+## SQL 脚本与结构检查
 
-迁移脚本由人手写或交给 AI 助手写：AI 读 GORM 模型的变更就能写出 SQL，不需要连数据库，写出来的脚本风格也一致。
+给 SQL 迁移脚本编号，并在执行前审阅。可以让 AI 根据 GORM 模型的变更起草 SQL。
 
-go-migrate 负责写脚本覆盖不到的部分：**核对模型和数据库是否一致、执行迁移、报告迁移状态**。
+通过 Go 接入时，可以同时查看迁移版本和模型与数据库之间的结构差异。
 
-## CLI 命令清单
+## Go 项目内的迁移命令
 
-| 命令            | 描述                                 |
-| --------------- | ------------------------------------ |
-| `status`        | 显示数据库版本、待处理迁移、结构差异 |
-| `migrate`       | 显示当前迁移版本                     |
-| `migrate inc`   | 执行下一次迁移                       |
-| `migrate dec`   | 回滚一次迁移                         |
-| `migrate batch` | 执行所有待处理迁移                   |
+| 命令          | 描述                                 |
+| ------------- | ------------------------------------ |
+| `status`      | 显示数据库版本、待处理迁移、结构差异 |
+| `migrate`     | 显示当前迁移版本                     |
+| `migrate inc` | 执行下一次迁移                       |
+| `migrate dec` | 回滚一次迁移                         |
 
 没有待执行脚本、上次迁移也已跑完时，`status` 才显示 "up to date"。上次迁移没有跑完（golang-migrate 称为 dirty）时，版本后面显示 `(DIRTY)`，`Status.IsUpToDate` 为 false。没有传模型时不比对结构，输出里写明 "not checked"。
 
-golang-migrate 报告找不到脚本（`os.ErrNotExist`）时，`migrate batch`、`migrate inc`、`migrate dec` 打印一条警告。它有两种来源：`inc` / `dec` 在这个方向上已经没有可走的步骤；脚本目录写错。
+尚未执行迁移时，版本 `0` 也计入待执行列表；执行过的版本 `0` 则作为已有迁移记录处理。
+
+`migrate inc` 或 `migrate dec` 每次只走一步，执行后显示当前版本和两个方向各剩多少脚本。每次只走一步是有意的设计：人或 AI 走一步、看清结果、再决定下一步。
+
+脚本目录里没有脚本，或者没有脚本能对上数据库当前的版本时，`inc` 返回错误，请检查脚本目录。
+
+### 中途失败的处理
+
+![go-migrate unfinished step](assets/go-migrate-unfinished.svg)
+
+某一步执行到一半失败时，golang-migrate 会把数据库标成 `dirty`，标记还在时 `inc` 和 `dec` 都不执行。处理办法：
+
+1. 查清脚本里哪些语句已经生效。
+2. 选一个方向：要往前，就在数据库里把剩下的语句执行完；要退回，就把已经生效的撤销。
+3. 更新迁移记录表 `schema_migrations`：`dirty` 改成 false，`version` 写成数据库现在实际所在的版本。补完的，是这一步要去的版本；撤销的，是这一步之前的版本。数据库回到一个脚本都没有执行的状态时，删掉这一行。
 
 ## 数据库支持
 
@@ -233,7 +287,6 @@ migration := rese.P1(newmigrate.NewWithEmbedFsAndDatabase(&newmigrate.EmbedFsAnd
 cd internal/demos/demo1x
 make STATUS       # 检查状态
 make MIGRATE-INC  # 单步执行
-make MIGRATE-ALL  # 执行全部
 ```
 
 <!-- TEMPLATE (ZH) BEGIN: STANDARD PROJECT FOOTER -->
