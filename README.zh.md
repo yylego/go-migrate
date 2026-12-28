@@ -55,7 +55,7 @@ sqls, err := checkmigration.CheckMigrate(db, objects)
 must.Done(err)
 ```
 
-这些接口通过 GORM DryRun 捕获 SQL，仍会读取数据库结构。PostgreSQL 的列信息查询使用独立的非 DryRun 会话，DDL 继续预演，不改变调用方配置。查询失败会返回错误，不会被当成“表不存在”。探测范围取决于 GORM AutoMigrate，不能代替完整的 schema diff，探测失败也不代表结构一致。
+这些接口通过 GORM DryRun 捕获 SQL，仍会读取数据库结构。PostgreSQL 的列信息查询使用独立的非 DryRun 会话，DDL 继续预演，不改变调用方配置。查询失败会返回错误，不会被当成“表不存在”。探测范围取决于 GORM AutoMigrate，只找得出模型需要、数据库缺少的；数据库多出来的列、索引、约束用 `checkmigration.FindExtras(db, objects)` 查。探测失败不代表结构一致。
 
 在 PostgreSQL 上：
 
@@ -82,6 +82,8 @@ go-migrate --database 'sqlite3://./demo.db' inc
 | `dec`    | 回滚一次迁移。                                                    |
 
 命令支持 PostgreSQL、MySQL 和 SQLite，使用 SQLite 需要启用 CGO 编译。
+
+部署脚本用 `status --check`：上次迁移没有跑完、脚本对不上数据库版本、还有待执行的迁移时，以错误退出。
 
 连接数据库时可能初始化迁移记录表。需要用 GORM 模型核对数据库结构时，可以调用 Go API。`inc` 和 `dec` 每次只走一步，需要对应方向的 SQL 脚本。迁移成功后，命令在同一行显示当前版本和两个方向剩余的脚本数量。
 
@@ -206,7 +208,27 @@ go run . migrate inc
 | `migrate inc` | 执行下一次迁移                       |
 | `migrate dec` | 回滚一次迁移                         |
 
-没有待执行脚本、上次迁移也已跑完时，`status` 才显示 "up to date"。上次迁移没有跑完（golang-migrate 称为 dirty）时，版本后面显示 `(DIRTY)`，`Status.IsUpToDate` 为 false。没有传模型时不比对结构，输出里写明 "not checked"。
+没有待执行脚本、上次迁移也已跑完、数据库版本在脚本里找得到时，`status` 才显示 "up to date"。上次迁移没有跑完（golang-migrate 称为 dirty）时，版本后面显示 `(DIRTY)`，`Status.IsUpToDate` 为 false。脚本目录指错，或者脚本比数据库旧时，`status` 会写明没有脚本对得上，`Status.IsUpToDate` 同样为 false。没有传模型时不比对结构，输出里写明 "not checked"。
+
+`status` 从两个方向比对模型和数据库：
+
+- `Schema Differences`：模型需要、数据库缺少的，显示成 GORM 会执行的 SQL。
+- `Database Extras`：数据库里有、模型里没有的列、索引、约束，如 `users: constraint chk_users_age`。删掉模型字段却忘记写迁移脚本，或者有人直接在数据库里加过列，都会在这里显示。只报告，不生成删除语句。没有对应模型的表不看；SQLite 的约束不看。
+
+手写脚本和模型之间有些差异没有影响，如 `integer` 和 `bigint`。看过以后，把 `status` 在序号（如 `-> 1 ->`）后面打印的整条文字放进 `AcceptedDiffs`，以后就只显示新出现的差异。名单里已经不存在的那几条会单独列出，免得名单过时：
+
+```go
+migrationstate.NewStatusCmd(&migrationstate.Config{
+    Param:       param,
+    ScriptsPath: scriptsPath,
+    Objects:     objects,
+    AcceptedDiffs: []string{
+        "users: constraint chk_users_age",
+    },
+})
+```
+
+`status --check` 供部署脚本使用：上次迁移没有跑完、脚本对不上数据库版本、还有待执行的迁移、还有没认可的差异时，以错误退出。
 
 尚未执行迁移时，版本 `0` 也计入待执行列表；执行过的版本 `0` 则作为已有迁移记录处理。
 
@@ -218,7 +240,7 @@ go run . migrate inc
 
 ![go-migrate unfinished step](assets/go-migrate-unfinished.svg)
 
-某一步执行到一半失败时，golang-migrate 会把数据库标成 `dirty`，标记还在时 `inc` 和 `dec` 都不执行。处理办法：
+某一步执行到一半失败时，golang-migrate 会把数据库标成 `dirty`，标记还在时 `inc` 和 `dec` 都不执行。只有一种情况 `status` 不显示 `(DIRTY)`：回滚第一个脚本时中途失败，版本显示为 none，再执行 `inc` 或 `dec` 会报出没有跑完的那一步。处理办法：
 
 1. 查清脚本里哪些语句已经生效。
 2. 选一个方向：要往前，就在数据库里把剩下的语句执行完；要退回，就把已经生效的撤销。
@@ -322,11 +344,11 @@ MIT 许可证 - 详见 [LICENSE](LICENSE)。
 2. **克隆**：克隆 Fork 的项目（`git clone https://github.com/yourname/repo-name.git`）
 3. **导航**：进入克隆的项目（`cd repo-name`）
 4. **分支**：创建功能分支（`git checkout -b feature/xxx`）
-5. **编码**：实现您的更改并编写全面的测试
+5. **编码**：实现您的更改，并给主要用法写测试
 6. **测试**：（Golang 项目）确保测试通过（`go test ./...`）并遵循 Go 代码风格约定
 7. **文档**：面向用户的更改需要更新文档
 8. **暂存**：暂存更改（`git add .`）
-9. **提交**：提交更改（`git commit -m "Add feature xxx"`）确保向后兼容的代码
+9. **提交**：提交更改（`git commit -m "Add feature xxx"`）
 10. **推送**：推送到分支（`git push origin feature/xxx`）
 11. **PR**：在 GitHub 上打开 Merge Request（在 GitHub 网页上）并提供详细描述
 

@@ -39,8 +39,28 @@ func TestNewRootCmd(t *testing.T) {
 	require.NoError(t, cmd.ExecuteContext(t.Context()))
 	require.Equal(t, "Database version: 1\nPending migrations: 1 [2]\n", out.String())
 
+	// With the path pointing at a place that has no scripts, status says so instead of "nothing pending"
+	// 脚本目录指错、里面没有脚本时，status 直接说明，不写成没有待执行的
+	blank := t.TempDir()
+	out.Reset()
+	cmd = command.NewRootCmd()
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"status", "--database", dbURL, "--path", blank})
+	require.NoError(t, cmd.ExecuteContext(t.Context()))
+	require.Equal(t, fmt.Sprintf("Database version: 1 (no script matches this version, check the scripts path)\nPending migrations: unknown, no scripts found at %q\n", blank), out.String())
+
+	// Deployment scripts use --check: an error while a script is pending, none once each script has run
+	// 部署脚本用 --check：还有待执行的脚本时返回错误，全部执行完就通过
+	cmd = command.NewRootCmd()
+	cmd.SetArgs([]string{"status", "--check", "--database", dbURL, "--path", scripts})
+	require.EqualError(t, cmd.ExecuteContext(t.Context()), "migration status check: pending migrations: 1")
+
 	cmd = command.NewRootCmd()
 	cmd.SetArgs([]string{"inc", "--database", dbURL, "--path", scripts})
+	require.NoError(t, cmd.ExecuteContext(t.Context()))
+
+	cmd = command.NewRootCmd()
+	cmd.SetArgs([]string{"status", "--check", "--database", dbURL, "--path", scripts})
 	require.NoError(t, cmd.ExecuteContext(t.Context()))
 
 	// Version 2 adds the title column, so the insert works

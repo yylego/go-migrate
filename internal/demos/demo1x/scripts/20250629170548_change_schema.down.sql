@@ -1,5 +1,3 @@
--- reverse -- ALTER TABLE `infos` MODIFY COLUMN `cate` tinyint;
-SELECT TODO / PANIC / RAISE / THROW; -- ALTER TABLE; -- TODO
+ALTER TABLE `infos` MODIFY COLUMN `cate` longtext;
 
--- reverse -- ALTER TABLE `users` MODIFY COLUMN `rank` longtext;
-SELECT TODO / PANIC / RAISE / THROW; -- ALTER TABLE; -- TODO
+ALTER TABLE `users` MODIFY COLUMN `rank` bigint unsigned;

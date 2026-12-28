@@ -93,6 +93,16 @@ func TestGetStatus(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, status.SchemaChecked)
 	require.Zero(t, status.SchemaDiffCount)
+	require.NoError(t, status.Check())
+
+	// With a scripts path that holds none of the scripts, nothing is pending, yet it is not up to date
+	// 脚本目录指错、里面没有脚本：没有待执行的，但也不算已是最新
+	status, err = migrationstate.GetStatus(db, mig, t.TempDir(), nil)
+	require.NoError(t, err)
+	require.Zero(t, status.PendingCount)
+	require.True(t, status.IsScriptMissing)
+	require.False(t, status.IsUpToDate)
+	require.Error(t, status.Check())
 }
 
 // TestVersionZero distinguishes an unapplied migration from applied version zero.
@@ -226,6 +236,25 @@ func TestShowStatus(t *testing.T) {
 		}, output)
 	})
 
+	t.Run("script-missing", func(t *testing.T) {
+		// The database is ahead of the scripts, such as when an old checkout gets deployed
+		// 数据库比脚本新，如部署时用了旧代码
+		output := captureStatusOutput(t, &migrationstate.Status{
+			DatabaseVersion:     3,
+			HasMigrated:         true,
+			LatestScriptVersion: 2,
+			ScriptCount:         2,
+			IsScriptMissing:     true,
+		})
+		require.Equal(t, []string{
+			"=== Migration Status ===",
+			"Database Version: 3 (no script matches this version - check the scripts path)",
+			"Scripts Latest: 2 (2 scripts)",
+			"Pending Migrations: 0 (not up to date - see the database version above)",
+			"Schema Differences: (not checked - no models given)",
+		}, output)
+	})
+
 	t.Run("up-to-date", func(t *testing.T) {
 		output := captureStatusOutput(t, &migrationstate.Status{
 			DatabaseVersion:     2,
@@ -240,8 +269,49 @@ func TestShowStatus(t *testing.T) {
 			"Database Version: 2",
 			"Scripts Latest: 2 (2 scripts)",
 			"Pending Migrations: 0 (up to date)",
-			"Schema Differences: 0 (Models match database)",
+			"Schema Differences: 0 (the database has what the models need)",
+			"Database Extras: 0",
 		}, output)
+	})
+
+	t.Run("accepted-diff", func(t *testing.T) {
+		status := &migrationstate.Status{
+			DatabaseVersion:     2,
+			HasMigrated:         true,
+			LatestScriptVersion: 2,
+			ScriptCount:         2,
+			IsUpToDate:          true,
+			SchemaChecked:       true,
+			SchemaDiffCount:     2,
+			SchemaDiffSQLs: []string{
+				"ALTER TABLE `users` ADD `age` integer",
+				"ALTER TABLE `users` ADD `rank` integer",
+			},
+			DatabaseExtras: []string{
+				"users: constraint chk_users_name",
+				"users: column nickname",
+			},
+		}
+		status.AcceptDiffs([]string{
+			"ALTER TABLE `users` ADD `age` integer",
+			"users: constraint chk_users_name",
+			"ALTER TABLE `users` ADD `score` integer",
+		})
+		require.Equal(t, []string{
+			"=== Migration Status ===",
+			"Database Version: 2",
+			"Scripts Latest: 2 (2 scripts)",
+			"Pending Migrations: 0 (up to date)",
+			"Schema Differences: 1",
+			"  (GORM detected schema differences; inspect migration scripts before applying changes)",
+			"-> 1 -> ALTER TABLE `users` ADD `rank` integer",
+			"Database Extras: 1",
+			"  (the database has these and the models do not)",
+			"-> 1 -> users: column nickname",
+			"Accepted Differences: 2 (left out above)",
+			"Outdated Accepted Differences: 1 (these match nothing now, drop them from the accepted list)",
+			"-> 1 -> ALTER TABLE `users` ADD `score` integer",
+		}, captureStatusOutput(t, status))
 	})
 
 	t.Run("pending-with-diff", func(t *testing.T) {
@@ -256,20 +326,21 @@ func TestShowStatus(t *testing.T) {
 		})
 		require.Equal(t, []string{
 			"=== Migration Status ===",
-			"Database Version: (none - no migration records)",
+			"Database Version: (none - no script applied)",
 			"Scripts Latest: 1 (1 scripts)",
 			"Pending Migrations: 1",
 			"  Versions: [1]",
 			"Schema Differences: 1",
 			"  (GORM detected schema differences; inspect migration scripts before applying changes)",
 			"-> 1 -> CREATE TABLE `users` (`id` integer)",
+			"Database Extras: 0",
 		}, output)
 	})
 }
 
-// captureStatusOutput runs ShowStatus and returns the lines it prints, with the colors and the separating lines taken out
+// captureStatusOutput runs ShowStatus and returns the lines it prints, with the colors taken out
 //
-// captureStatusOutput 运行 ShowStatus 并返回打印的各行，去掉颜色和分隔线
+// captureStatusOutput 运行 ShowStatus 并返回打印的各行，去掉颜色
 func captureStatusOutput(t *testing.T, status *migrationstate.Status) []string {
 	t.Helper()
 	pipeIn, pipeOut, err := os.Pipe()
@@ -284,13 +355,46 @@ func captureStatusOutput(t *testing.T, status *migrationstate.Status) []string {
 	require.NoError(t, pipeIn.Close())
 
 	plain := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(string(content), "")
-	var lines []string
-	for line := range strings.SplitSeq(strings.TrimSuffix(plain, "\n"), "\n") {
-		if strings.Trim(line, "-") != "" {
-			lines = append(lines, line)
-		}
+	return strings.Split(strings.TrimSuffix(plain, "\n"), "\n")
+}
+
+// TestNewStatusCmd_Check runs status --check ahead of the migration, once it is done, and once the difference is accepted
+//
+// TestNewStatusCmd_Check 在迁移前、迁移后、认可差异以后，各跑一次 status --check
+func TestNewStatusCmd_Check(t *testing.T) {
+	scriptsPath := t.TempDir()
+	writeScript(
+		t,
+		filepath.Join(scriptsPath, "00001_create_students.up.sql"),
+		"CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, mailbox TEXT);",
+	)
+	writeScript(t, filepath.Join(scriptsPath, "00001_create_students.down.sql"), "DROP TABLE users;")
+
+	// The connection stays open during the test, which keeps the in-memory database from being dropped between runs
+	// 这个连接在测试期间一直开着，内存数据库才不会在几次运行之间消失
+	dsn := fmt.Sprintf("file:db-%s?mode=memory&cache=shared", uuid.New().String())
+	holdDB := rese.P1(gorm.Open(sqlite.Open(dsn), &gorm.Config{}))
+	defer rese.F0(rese.P1(holdDB.DB()).Close)
+
+	runCheck := func(accepted []string) error {
+		cmd := migrationstate.NewStatusCmd(&migrationstate.Config{
+			Param:         newSqliteParamOnDSN(scriptsPath, dsn),
+			ScriptsPath:   scriptsPath,
+			Objects:       []any{&Student{}},
+			AcceptedDiffs: accepted,
+		})
+		cmd.SetArgs([]string{"--check"})
+		return cmd.Execute()
 	}
-	return lines
+
+	require.EqualError(t, runCheck(nil), "migration status check: pending migrations: 1, schema differences: 2")
+
+	mig, cleanup := newSqliteParamOnDSN(scriptsPath, dsn).Migration()
+	require.NoError(t, mig.Up())
+	cleanup()
+	require.EqualError(t, runCheck(nil), "migration status check: schema differences: 1")
+
+	require.NoError(t, runCheck([]string{"CREATE UNIQUE INDEX `idx_users_mailbox` ON `users`(`mailbox`)"}))
 }
 
 func TestNewStatusCmd(t *testing.T) {
@@ -308,7 +412,10 @@ func TestNewStatusCmd(t *testing.T) {
 //
 // newSqliteParam 在一个新的内存 SQLite 数据库上构建 MigrationParam
 func newSqliteParam(scriptsPath string) *migrationparam.MigrationParam {
-	dsn := fmt.Sprintf("file:db-%s?mode=memory&cache=shared", uuid.New().String())
+	return newSqliteParamOnDSN(scriptsPath, fmt.Sprintf("file:db-%s?mode=memory&cache=shared", uuid.New().String()))
+}
+
+func newSqliteParamOnDSN(scriptsPath string, dsn string) *migrationparam.MigrationParam {
 	return migrationparam.NewMigrationParam(
 		func() *gorm.DB {
 			return rese.P1(gorm.Open(sqlite.Open(dsn), &gorm.Config{

@@ -79,6 +79,20 @@ func TestProbeColumnType(t *testing.T) {
 	require.Nil(t, sqls)
 }
 
+// TestProbeFailedModels probes two models of which one fails, and the message names just the failing one
+// TestProbeFailedModels 探测两个模型，其中一个失败，错误里只点名失败的那个
+func TestProbeFailedModels(t *testing.T) {
+	db := caseDB
+	t.Cleanup(func() {
+		require.NoError(t, db.Migrator().DropTable(&probeGradeV1{}))
+	})
+	require.NoError(t, db.AutoMigrate(&probeGradeV1{}))
+
+	_, err := checkmigration.CheckMigrate(db, []any{&probeOutputRecord{}, &probeGradeV2{}})
+	require.Error(t, err)
+	require.Regexp(t, `\(failing models when probed one at a time: \*checkmigration_test\.probeGradeV2 \(table probe_grades\)\)$`, err.Error())
+}
+
 type probeGradeV1 struct {
 	ID    uint `gorm:"primaryKey"`
 	Grade string

@@ -34,6 +34,7 @@ func NewRootCmd() *cobra.Command {
 		SilenceErrors: true,
 	}
 	var scripts, databaseURL string
+	var check bool
 	root.PersistentFlags().StringVar(&scripts, "path", "scripts", "path to the SQL migration scripts")
 	root.PersistentFlags().StringVar(&databaseURL, "database", "", "target database URL (required)")
 
@@ -62,19 +63,22 @@ func NewRootCmd() *cobra.Command {
 		case "dec":
 			err = runMigration(cmd, migration, scripts, -1)
 		case "status":
-			err = showStatus(cmd.OutOrStdout(), migration, scripts)
+			err = showStatus(cmd.OutOrStdout(), migration, scripts, check)
 		}
 		sourceCause, databaseCause := migration.Close()
 		return errors.Join(err, sourceCause, databaseCause)
 	}
 
+	statusCmd := &cobra.Command{
+		Use:   "status",
+		Short: "Show migration version and pending scripts",
+		Args:  cobra.NoArgs,
+		RunE:  run,
+	}
+	statusCmd.Flags().BoolVar(&check, "check", false, "exit with a non-zero code when the last migration did not finish, when the scripts do not match the database version, and when migrations are pending")
+
 	root.AddCommand(
-		&cobra.Command{
-			Use:   "status",
-			Short: "Show migration version and pending scripts",
-			Args:  cobra.NoArgs,
-			RunE:  run,
-		},
+		statusCmd,
 		&cobra.Command{
 			Use:   "inc",
 			Short: "Run the next migration",
@@ -91,7 +95,7 @@ func NewRootCmd() *cobra.Command {
 	return root
 }
 
-func showStatus(out io.Writer, migration *migrate.Migrate, scripts string) error {
+func showStatus(out io.Writer, migration *migrate.Migrate, scripts string, check bool) error {
 	status, err := migrationstate.GetStatus(nil, migration, scripts, nil)
 	if err != nil {
 		return err
@@ -103,8 +107,20 @@ func showStatus(out io.Writer, migration *migrate.Migrate, scripts string) error
 	if status.IsUnfinished {
 		version += " (DIRTY)"
 	}
-	_, err = fmt.Fprintf(out, "Database version: %s\nPending migrations: %d %v\n", version, status.PendingCount, status.PendingVersions)
-	return err
+	if status.IsScriptMissing {
+		version += " (no script matches this version, check the scripts path)"
+	}
+	pending := fmt.Sprintf("%d %v", status.PendingCount, status.PendingVersions)
+	if status.ScriptCount == 0 {
+		pending = fmt.Sprintf("unknown, no scripts found at %q", scripts)
+	}
+	if _, err := fmt.Fprintf(out, "Database version: %s\nPending migrations: %s\n", version, pending); err != nil {
+		return err
+	}
+	if check {
+		return status.Check()
+	}
+	return nil
 }
 
 func runMigration(cmd *cobra.Command, migration *migrate.Migrate, scripts string, step int) error {

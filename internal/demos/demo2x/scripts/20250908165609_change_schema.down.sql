@@ -1,5 +1,3 @@
--- reverse -- ALTER TABLE "infos" ALTER COLUMN "cate" TYPE bigint USING "cate"::bigint;
-SELECT TODO / PANIC / RAISE / THROW; -- ALTER TABLE; -- TODO
+ALTER TABLE "infos" ALTER COLUMN "cate" TYPE text USING "cate"::text;
 
--- reverse -- ALTER TABLE "users" ALTER COLUMN "rank" TYPE text USING "rank"::text;
-SELECT TODO / PANIC / RAISE / THROW; -- ALTER TABLE; -- TODO
+ALTER TABLE "users" ALTER COLUMN "rank" TYPE bigint USING "rank"::bigint;

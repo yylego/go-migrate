@@ -55,7 +55,7 @@ sqls, err := checkmigration.CheckMigrate(db, objects)
 must.Done(err)
 ```
 
-These APIs capture SQL through GORM DryRun and read schema metadata. PostgreSQL column metadata uses a separate session with DryRun off; DDL stays in DryRun and the supplied configuration remains intact. Failed reads produce errors instead of missing-table results. Scope follows GORM AutoMigrate, not a complete schema diff; a failed probe does not mean the schema matches.
+These APIs capture SQL through GORM DryRun and read schema metadata. PostgreSQL column metadata uses a separate session with DryRun off; DDL stays in DryRun and the supplied configuration remains intact. Failed reads produce errors instead of missing-table results. Scope follows GORM AutoMigrate, which finds what the models need and the database lacks; `checkmigration.FindExtras(db, objects)` lists the columns, indexes and constraints that exist just in the database. A failed probe does not mean the schema matches.
 
 On PostgreSQL:
 
@@ -82,6 +82,8 @@ go-migrate --database 'sqlite3://./demo.db' inc
 | `dec`    | Revert one migration.                                                                    |
 
 The CLI supports PostgreSQL, MySQL and SQLite. Building with SQLite support requires CGO.
+
+In deployment scripts, use `status --check`: it exits with a non-zero code when the last migration did not finish, when the scripts do not match the database version, and when migrations are pending.
 
 Opening the database can initialize the migration records table. Use the Go API to compare GORM models with the database. `inc` and `dec` each run one step, which needs the SQL script in that direction. When the step succeeds, the command prints the resulting version and the remaining script counts in both directions on one line.
 
@@ -206,7 +208,27 @@ The Go integration can check the database against GORM models alongside the reco
 | `migrate inc` | Execute next migration                                 |
 | `migrate dec` | Rollback one migration                                 |
 
-`status` says "up to date" when no script is pending and the last migration finished. When the last migration did not finish (`dirty` in golang-migrate terms), the version shows `(DIRTY)` and `Status.IsUpToDate` is false. With no models given, the schema is not compared, and the output says "not checked".
+`status` says "up to date" when no script is pending, the last migration finished, and one of the scripts matches the database version. When the last migration did not finish (`dirty` in golang-migrate terms), the version shows `(DIRTY)` and `Status.IsUpToDate` is false. When the scripts path is wrong, and when the database is ahead of the scripts, `status` says that no script matches, and `Status.IsUpToDate` is false too. With no models given, the schema is not compared, and the output says "not checked".
+
+`status` compares the models with the database in both directions:
+
+- `Schema Differences`: what the models need and the database lacks, shown as the SQL that GORM would run.
+- `Database Extras`: columns, indexes and constraints that the database has and the models do not, such as `users: constraint chk_users_age`. A field dropped from the models with no migration script, and a column added to the database with no script, show up here. It just reports, and gives no SQL that drops things. Tables outside the given models are skipped, and so are constraints on SQLite.
+
+Some differences between hand-written scripts and models are harmless, such as `integer` and `bigint`. Once a difference is reviewed, put the complete text that `status` prints past the `-> 1 ->` mark in `AcceptedDiffs`, and `status` shows the new ones alone. Accepted differences that match nothing get listed, so the list does not go stale:
+
+```go
+migrationstate.NewStatusCmd(&migrationstate.Config{
+    Param:       param,
+    ScriptsPath: scriptsPath,
+    Objects:     objects,
+    AcceptedDiffs: []string{
+        "users: constraint chk_users_age",
+    },
+})
+```
+
+`status --check` serves deployment scripts: it exits with a non-zero code when the last migration did not finish, when the scripts do not match the database version, when migrations are pending, and when differences that are not accepted remain.
 
 Version `0` is pending when no migration has run; an applied version `0` is tracked as an existing migration.
 
@@ -218,7 +240,7 @@ Version `0` is pending when no migration has run; an applied version `0` is trac
 
 ![go-migrate unfinished step](assets/go-migrate-unfinished.svg)
 
-When a step fails in the middle, golang-migrate marks the database as `dirty`, and both `inc` and `dec` refuse to run while the mark is there. To resolve it:
+When a step fails in the middle, golang-migrate marks the database as `dirty`, and both `inc` and `dec` refuse to run while the mark is there. In one case `status` does not show `(DIRTY)`: when the rollback of the first script fails in the middle, the version shows as none, and the next `inc` / `dec` reports the unfinished step. To resolve it:
 
 1. Find out which statements of the script took effect.
 2. Choose a direction. To go on, run the remaining statements in the database; to go back, undo the ones that took effect.
@@ -322,11 +344,11 @@ New code contributions, follow this process:
 2. **Clone**: Clone the forked project (`git clone https://github.com/yourname/repo-name.git`).
 3. **Navigate**: Navigate to the cloned project (`cd repo-name`)
 4. **Branch**: Create a feature branch (`git checkout -b feature/xxx`).
-5. **Code**: Implement the changes with comprehensive tests
+5. **Code**: Implement the changes, with tests on the main use cases
 6. **Testing**: (Golang project) Ensure tests pass (`go test ./...`) and follow Go code style conventions
 7. **Documentation**: Update documentation to support client-facing changes
 8. **Stage**: Stage changes (`git add .`)
-9. **Commit**: Commit changes (`git commit -m "Add feature xxx"`) ensuring backward compatible code
+9. **Commit**: Commit changes (`git commit -m "Add feature xxx"`)
 10. **Push**: Push to the branch (`git push origin feature/xxx`).
 11. **PR**: Open a merge request on GitHub (on the GitHub webpage) with detailed description.
 

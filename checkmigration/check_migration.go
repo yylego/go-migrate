@@ -57,13 +57,19 @@ func (c *statementCapture) Error(_ context.Context, msg string, data ...any) {
 
 func (c *statementCapture) Trace(_ context.Context, begin time.Time, fc func() (string, int64), err error) {
 	sqx, _ := fc()
-	if err != nil && c.probeFault == nil {
-		c.probeFault = fmt.Errorf("schema metadata read failed (%s): %w", sqx, err)
+	if err != nil {
+		c.recordFault(sqx, err)
 	}
 	if c.debugMode {
 		zaplog.SUG.Debugln("SQL>>>", tint.GREEN.Sprint(sqx), "<<<END")
 	}
 	c.sqls = append(c.sqls, sqx)
+}
+
+func (c *statementCapture) recordFault(sqx string, err error) {
+	if c.probeFault == nil {
+		c.probeFault = fmt.Errorf("schema metadata read failed (%s): %w", sqx, err)
+	}
 }
 
 // GetMigrateOps returns DDL operations with probe errors preserved.
@@ -77,34 +83,67 @@ func GetMigrateOps(db *gorm.DB, objects []any) (MigrationOps, error) {
 	if db.Error != nil {
 		return nil, fmt.Errorf("migration probe: %w", db.Error)
 	}
-	// Create statementCapture to collect SQL statements
-	// 创建 statementCapture 用于 SQL 捕获
-	capture := &statementCapture{
-		sqls:      make([]string, 0),
-		debugMode: migrationparam.DebugMode(),
+	results, err := probeMigrateOps(db, objects, false)
+	if err != nil {
+		if models := findFailedModels(db, objects); len(models) > 0 {
+			return nil, fmt.Errorf("migration probe: %w (failing models when probed one at a time: %s)", err, strings.Join(models, ", "))
+		}
+		return nil, fmt.Errorf("migration probe: %w", err)
 	}
+	return results, nil
+}
 
+// findFailedModels probes the models one at a time, and names the failing ones with the Go type and the table
+// Relationships are left out of these probes, otherwise one gets blamed when the one it refers to is at fault
+// It comes back with none when the fault shows up just when the models are probed as a group
+//
+// findFailedModels 逐个探测模型，列出失败的那些，写明 Go 类型和表名
+// 这时不带关联关系，否则关联的模型有问题，这个模型也跟着失败
+// 只有放在一起探测才出错时，返回空的结果
+func findFailedModels(db *gorm.DB, objects []any) []string {
+	var models []string
+	for _, object := range objects {
+		if _, err := probeMigrateOps(db, []any{object}, true); err != nil {
+			stmt := &gorm.Statement{
+				DB: db,
+			}
+			if cause := stmt.Parse(object); cause != nil {
+				models = append(models, fmt.Sprintf("%T", object))
+				continue
+			}
+			models = append(models, fmt.Sprintf("%T (table %s)", object, stmt.Schema.Table))
+		}
+	}
+	return models
+}
+
+// probeMigrateOps runs AutoMigrate in DryRun mode and gives the DDL it would execute
+// probeMigrateOps 在 DryRun 模式下运行 AutoMigrate，返回它会执行的 DDL
+func probeMigrateOps(db *gorm.DB, objects []any, ignoreRelationships bool) (MigrationOps, error) {
 	// Use DryRun mode with statementCapture to capture SQL without execution
 	// 使用 DryRun 模式和 statementCapture 来捕获 SQL 而不执行
-	session := &gorm.Session{
+	probe, capture, err := newProbeSession(db, &gorm.Session{
 		DryRun: true,
-		Logger: capture,
+	})
+	if err != nil {
+		return nil, err
 	}
-
-	probe := db.Session(session)
 	adaptPostgresProbe(probe)
 	probe.Dialector = probeDialect{
 		Dialector: probe.Dialector,
 		capture:   capture,
 	}
-	err := runProbeMigrate(probe, objects)
+	if ignoreRelationships {
+		probe.IgnoreRelationshipsWhenMigrating = true
+	}
+	err = runProbeMigrate(probe, objects)
 	// APIs such as HasTable can hide metadata read errors from AutoMigrate.
 	// HasTable 等布尔接口可能吞掉查询错误，不能把探测失败误报为缺表。
 	if capture.probeFault != nil {
-		return nil, fmt.Errorf("migration probe: %w", capture.probeFault)
+		return nil, capture.probeFault
 	}
 	if err != nil {
-		return nil, fmt.Errorf("migration probe: %w", err)
+		return nil, err
 	}
 
 	results := make([]*MigrationOp, 0, len(capture.sqls))
